@@ -47,10 +47,21 @@ jobs:
           if (-not $existing) {
             $exe = Join-Path $env:RUNNER_TEMP 'vs_buildtools.exe'
             Invoke-WebRequest -Uri https://aka.ms/vs/18/stable/vs_buildtools.exe -OutFile $exe
-            $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--includeRecommended'
+            $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--includeRecommended','--add','Microsoft.VisualStudio.Component.VC.ATL','--add','Microsoft.VisualStudio.Component.VC.ATLMFC'
             Remove-Item $exe -Force -ErrorAction SilentlyContinue
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }
+          } else {
+            $atl = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath 2>$null
+            if (-not $atl) {
+              Write-Host "Adding ATL components to $existing"
+              $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+              $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList 'modify',"--installPath `"$existing`"",'--add','Microsoft.VisualStudio.Component.VC.ATL','--add','Microsoft.VisualStudio.Component.VC.ATLMFC','--quiet','--wait','--norestart'
+              if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }
+            }
           }
+          $chk = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath 2>$null
+          if (-not $chk) { Write-Error 'ATL component is still missing'; exit 1 }
+          Write-Host "VS with ATL: $chk"
 
       - name: Configure and build.
         run: |
