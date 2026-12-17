@@ -43,25 +43,28 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
           $existing = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
           if (-not $existing) {
             $exe = Join-Path $env:RUNNER_TEMP 'vs_buildtools.exe'
             Invoke-WebRequest -Uri https://aka.ms/vs/18/stable/vs_buildtools.exe -OutFile $exe
-            $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--includeRecommended','--add','Microsoft.VisualStudio.Component.VC.ATL','--add','Microsoft.VisualStudio.Component.VC.ATLMFC'
+            $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--includeRecommended','--add','Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL'
             Remove-Item $exe -Force -ErrorAction SilentlyContinue
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }
+            $existing = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
           } else {
-            $atl = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath 2>$null
-            if (-not $atl) {
-              Write-Host "Adding ATL components to $existing"
-              $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
-              $p = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList 'modify',"--installPath `"$existing`"",'--add','Microsoft.VisualStudio.Component.VC.ATL','--add','Microsoft.VisualStudio.Component.VC.ATLMFC','--quiet','--wait','--norestart'
-              if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { exit $p.ExitCode }
+            $atlHeader = Get-ChildItem "$existing\VC\Tools\MSVC\14.44*\atlmfc\include\atlbase.h" -ErrorAction SilentlyContinue
+            if (-not $atlHeader) {
+              Write-Host "Adding ATL for MSVC 14.44 to $existing"
+              $argList = "modify --installPath `"$existing`" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --quiet --norestart --nocache"
+              $p = Start-Process -FilePath $installer -ArgumentList $argList -Wait -PassThru
+              Write-Host "installer exit code: $($p.ExitCode)"
+              if ($p.ExitCode -notin 0, 3010) { exit $p.ExitCode }
             }
           }
-          $chk = & $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath 2>$null
-          if (-not $chk) { Write-Error 'ATL component is still missing'; exit 1 }
-          Write-Host "VS with ATL: $chk"
+          $atlHeader = Get-ChildItem "$existing\VC\Tools\MSVC\14.44*\atlmfc\include\atlbase.h" -ErrorAction SilentlyContinue
+          if (-not $atlHeader) { Write-Error 'ATL headers for MSVC 14.44 are missing'; exit 1 }
+          Write-Host "VS with ATL 14.44: $existing"
 
       - name: Configure and build.
         run: |
