@@ -1,5 +1,8 @@
 name: Windows Release Build
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -33,6 +36,7 @@ jobs:
       - name: Checkout code.
         uses: actions/checkout@v7
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
