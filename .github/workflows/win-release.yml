@@ -39,6 +39,13 @@ jobs:
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
+      - name: Restore build cache.
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}\TBuild\kotatogram-desktop\out
+          key: ktg-out-${{ github.sha }}-${{ github.run_number }}
+          restore-keys: ktg-out-${{ github.sha }}-
+
       - name: Install VS 2026 Build Tools.
         shell: pwsh
         run: |
@@ -65,6 +72,24 @@ jobs:
           $atlHeader = Get-ChildItem "$existing\VC\Tools\MSVC\14.44*\atlmfc\include\atlbase.h" -ErrorAction SilentlyContinue
           if (-not $atlHeader) { Write-Error 'ATL headers for MSVC 14.44 are missing'; exit 1 }
           Write-Host "VS with ATL 14.44: $existing"
+
+      - name: Increase page file.
+        shell: pwsh
+        run: |
+          $cs = Get-CimInstance Win32_ComputerSystem
+          if ($cs.AutomaticManagedPagefile) {
+            Set-CimInstance -InputObject $cs -Property @{AutomaticManagedPagefile = $false}
+            Start-Sleep -Seconds 5
+          }
+          $pf = Get-CimInstance Win32_PageFileSetting | Where-Object { $_.Name -like 'C:*' } | Select-Object -First 1
+          if ($pf) {
+            Set-CimInstance -InputObject $pf -Property @{InitialSize = 4096; MaximumSize = 16384}
+          } else {
+            New-CimInstance -ClassName Win32_PageFileSetting -Property @{Name = 'C:\pagefile.sys'; InitialSize = 4096; MaximumSize = 16384} | Out-Null
+          }
+          Get-CimInstance Win32_PageFileSetting | Format-List Name, InitialSize, MaximumSize
+          Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, FreePhysicalMemory | Format-List
+          Get-PSDrive C | Select-Object Used, Free | Format-List
 
       - name: Configure and build.
         run: |
@@ -95,6 +120,14 @@ jobs:
           set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
           for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
           exit /b 0
+
+      - name: Save build cache.
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}\TBuild\kotatogram-desktop\out
+          key: ktg-out-${{ github.sha }}-${{ github.run_number }}
 
       - name: Collect artifacts.
         run: |
