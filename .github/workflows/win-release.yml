@@ -50,9 +50,9 @@ jobs:
             }
             $pf = Get-CimInstance Win32_PageFileSetting | Where-Object { $_.Name -like 'C:*' } | Select-Object -First 1
             if ($pf) {
-              Set-CimInstance -InputObject $pf -Property @{InitialSize = [uint32]4096; MaximumSize = [uint32]16384}
+              Set-CimInstance -InputObject $pf -Property @{InitialSize = [uint32]8192; MaximumSize = [uint32]24576}
             } else {
-              New-CimInstance -ClassName Win32_PageFileSetting -Property @{Name = 'C:\pagefile.sys'; InitialSize = [uint32]4096; MaximumSize = [uint32]16384} | Out-Null
+              New-CimInstance -ClassName Win32_PageFileSetting -Property @{Name = 'C:\pagefile.sys'; InitialSize = [uint32]8192; MaximumSize = [uint32]24576} | Out-Null
             }
             Get-CimInstance Win32_PageFileSetting | Format-List Name, InitialSize, MaximumSize
             Get-CimInstance Win32_PageFileUsage | Format-List Name, AllocatedBaseSize, CurrentUsage, PeakUsage
@@ -62,13 +62,6 @@ jobs:
             Write-Host "Pagefile change failed: $_"
           }
           exit 0
-
-      - name: Restore build cache.
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ github.workspace }}\TBuild\kotatogram-desktop\out
-          key: ktg-out-${{ github.sha }}-${{ github.run_number }}
-          restore-keys: ktg-out-${{ github.sha }}-
 
       - name: Install VS 2026 Build Tools.
         shell: pwsh
@@ -100,6 +93,7 @@ jobs:
       - name: Configure and build.
         run: |
           cd /d %TBUILD%\%REPO_NAME%
+          echo Build start: %DATE% %TIME%
           call :findvs
           if not defined VSINSTALL (
             echo Visual Studio with C++ tools not found.
@@ -117,23 +111,17 @@ jobs:
             -D CMAKE_CONFIGURATION_TYPES=Release ^
             -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF ^
-            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if errorlevel 1 exit /b 1
-          cmake --build ..\out --config Release --parallel
+          cmake --build ..\out --config Release --target Telegram --parallel 8
           if errorlevel 1 exit /b 1
+          echo Build end: %DATE% %TIME%
           exit /b 0
           :findvs
           set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
           for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
           exit /b 0
-
-      - name: Save build cache.
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ github.workspace }}\TBuild\kotatogram-desktop\out
-          key: ktg-out-${{ github.sha }}-${{ github.run_number }}
 
       - name: Collect artifacts.
         run: |
