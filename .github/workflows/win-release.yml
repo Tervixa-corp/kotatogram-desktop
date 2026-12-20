@@ -114,7 +114,7 @@ jobs:
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
             -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           if errorlevel 1 exit /b 1
-          cmake --build ..\out --config Release --target Telegram --parallel 8
+          cmake --build ..\out --config Release --target Telegram Updater --parallel 8
           if errorlevel 1 exit /b 1
           echo Build end: %DATE% %TIME%
           exit /b 0
@@ -127,8 +127,9 @@ jobs:
         run: |
           mkdir artifact
           move %TBUILD%\%REPO_NAME%\out\Release\Kotatogram.exe artifact\
-          move %TBUILD%\%REPO_NAME%\out\Release\Updater.exe artifact\
+          if exist %TBUILD%\%REPO_NAME%\out\Release\Updater.exe move %TBUILD%\%REPO_NAME%\out\Release\Updater.exe artifact\
           dir artifact
+          if not exist artifact\Kotatogram.exe exit /b 1
 
       - name: Publish release.
         uses: softprops/action-gh-release@v2
