@@ -39,6 +39,22 @@ jobs:
           submodules: recursive
           path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
 
+      - name: Age sources for cache resume.
+        shell: pwsh
+        run: |
+          $root = "$env:TBUILD\$env:REPO_NAME"
+          $old = [datetime]'2020-01-01'
+          Get-ChildItem -LiteralPath $root -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object { $_.LastWriteTimeUtc = $old }
+
+      - name: Restore build cache.
+        uses: actions/cache/restore@v4
+        with:
+          path: TBuild/kotatogram-desktop/out
+          key: tbuild-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            tbuild-${{ github.sha }}-
+            tbuild-
+
       - name: Increase page file.
         shell: pwsh
         run: |
@@ -112,9 +128,9 @@ jobs:
             -D CMAKE_COMPILE_WARNING_AS_ERROR=OFF ^
             -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF ^
-            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+            -D "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT="
           if errorlevel 1 exit /b 1
-          cmake --build ..\out --config Release --target Telegram Updater --parallel 4
+          cmake --build ..\out --config Release --target Telegram Updater --parallel 2
           if errorlevel 1 exit /b 1
           echo Build end: %DATE% %TIME%
           exit /b 0
@@ -130,6 +146,13 @@ jobs:
           if exist %TBUILD%\%REPO_NAME%\out\Release\Updater.exe move %TBUILD%\%REPO_NAME%\out\Release\Updater.exe artifact\
           dir artifact
           if not exist artifact\Kotatogram.exe exit /b 1
+
+      - name: Save build cache.
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: TBuild/kotatogram-desktop/out
+          key: tbuild-${{ github.sha }}-${{ github.run_id }}
 
       - name: Publish release.
         uses: softprops/action-gh-release@v2
