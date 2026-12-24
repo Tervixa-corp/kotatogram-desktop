@@ -47,7 +47,7 @@ jobs:
           Get-ChildItem -LiteralPath $root -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object { $_.LastWriteTimeUtc = $old }
 
       - name: Restore build cache.
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: TBuild/kotatogram-desktop/out
           key: tbuild-${{ github.sha }}-${{ github.run_id }}
@@ -149,7 +149,7 @@ jobs:
 
       - name: Save build cache.
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: TBuild/kotatogram-desktop/out
           key: tbuild-${{ github.sha }}-${{ github.run_id }}
